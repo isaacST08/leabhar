@@ -1,347 +1,118 @@
-use std::{error::Error, io};
+use std::error::Error;
 
-use ratatui::{
-    Terminal,
-    backend::{Backend, CrosstermBackend},
-    crossterm::{
-        event::{
-            self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind,
-            KeyModifiers,
-        },
-        execute,
-        terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
-    },
+use clap::{
+    CommandFactory, Parser, Subcommand, ValueEnum,
+    builder::styling::{AnsiColor, Effects, Styles},
 };
+use clap_complete::{Shell, generate};
 
-pub mod app;
-pub mod ui;
+use color_eyre::{
+    Result,
+    eyre::{WrapErr, bail},
+};
+use enum_stringify::EnumStringify;
+
+pub mod bookmark_db;
+pub mod command_actions;
+pub mod tui;
 use crate::{
-    app::{App, CurrentNewBookmarkField, CurrentScreen},
-    ui::ui,
+    command_actions::{
+        download::download, generate_bibliography::generate_bibliography,
+        init_project::init_project,
+    },
+    tui::runner::run_tui,
 };
 
-pub fn main() -> Result<(), Box<dyn Error>> {
-    // Setup terminal.
-    enable_raw_mode()?;
-    let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
-    let backend = CrosstermBackend::new(stdout);
-    let mut terminal = Terminal::new(backend)?;
+// **===================================**
+// ||          <<<<< CLI >>>>>          ||
+// **===================================**
 
-    // Create app.
-    let mut app = App::new();
-    let res = run_app(&mut terminal, &mut app);
+fn get_styles() -> Styles {
+    Styles::styled()
+        .header(AnsiColor::Yellow.on_default().effects(Effects::BOLD))
+        .usage(AnsiColor::Green.on_default().effects(Effects::BOLD))
+        .literal(AnsiColor::Green.on_default().effects(Effects::BOLD))
+        .placeholder(AnsiColor::Green.on_default())
+        .error(AnsiColor::Red.on_default().effects(Effects::BOLD))
+        .valid(AnsiColor::Green.on_default().effects(Effects::BOLD))
+        .invalid(AnsiColor::Yellow.on_default().effects(Effects::BOLD))
+}
 
-    // Restore terminal.
-    disable_raw_mode()?;
-    execute!(
-        terminal.backend_mut(),
-        LeaveAlternateScreen,
-        DisableMouseCapture,
-    )?;
-    terminal.show_cursor()?;
+/// Leabhar - Project bookmark manager
+#[derive(Parser, Debug)]
+#[command(version, about, long_about = None)]
+#[command(styles = get_styles())]
+struct Args {
+    #[command(subcommand)]
+    command: Option<Commands>,
+}
 
-    if let Ok(do_print) = res {
-        if do_print {
-            app.print_bookmarks();
+#[derive(Subcommand, Debug)]
+enum Commands {
+    /// Initialize a new Leabhar project.
+    Init {},
+
+    /// Download all bookmarks flagged for download.
+    Download {},
+
+    /// Generate a bibliography file for importing into other programs.
+    Generate {
+        /// The bibliography style to generate.
+        #[arg(value_enum)]
+        style: BibliographyStyles,
+
+        /// The name of the output file.
+        #[arg(short, long)]
+        output: Option<String>,
+    },
+
+    /// Generate shell completions.
+    Completions {
+        /// Shell to generate completions for.
+        #[arg(value_enum)]
+        shell: Shell,
+
+        /// The name of the binary to generate completions for.
+        #[arg(long, default_value = "leabhar")]
+        bin: String,
+    },
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, ValueEnum, EnumStringify)]
+pub enum BibliographyStyles {
+    Bibtex,
+    Hayagriva,
+}
+
+// **====================================**
+// ||          <<<<< MAIN >>>>>          ||
+// **====================================**
+
+// pub fn main() -> Result<(), Box<dyn Error>> {
+pub fn main() -> Result<()> {
+    color_eyre::install()?;
+
+    let args = Args::parse();
+
+    match &args.command {
+        Some(Commands::Init {}) => {
+            init_project()?;
         }
-    } else if let Err(err) = res {
-        println!("{err:?}");
+        Some(Commands::Download {}) => {
+            download();
+        }
+        Some(Commands::Generate { style, output }) => {
+            generate_bibliography(style, output);
+        }
+        Some(Commands::Completions { shell, bin }) => {
+            let mut cmd = Args::command();
+            generate(*shell, &mut cmd, bin, &mut std::io::stdout());
+        }
+
+        None => {
+            run_tui()?;
+        }
     }
 
     Ok(())
-}
-
-fn run_app<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> io::Result<bool>
-where
-    io::Error: From<B::Error>,
-{
-    loop {
-        terminal.draw(|frame| ui(frame, app))?;
-
-        if let Event::Key(key) = event::read()? {
-            if key.kind == event::KeyEventKind::Release {
-                // Skip events that are not KeyEventKind::Press.
-                continue;
-            }
-
-            match app.current_screen {
-                CurrentScreen::Main => match key.code {
-                    KeyCode::Char('n') => {
-                        app.current_screen = CurrentScreen::NewDocument;
-                        app.current_new_bookmark_field = Some(CurrentNewBookmarkField::Name);
-                    }
-                    KeyCode::Char('q') => {
-                        app.current_screen = CurrentScreen::Exiting;
-                    }
-                    KeyCode::Char('j') | KeyCode::Down => app.bookmarks_table_state.select_next(),
-                    KeyCode::Char('k') | KeyCode::Up => app.bookmarks_table_state.select_previous(),
-                    KeyCode::Char('l') | KeyCode::Right => {
-                        app.bookmarks_table_state.select_next_column()
-                    }
-                    KeyCode::Char('h') | KeyCode::Left => {
-                        app.bookmarks_table_state.select_previous_column()
-                    }
-                    _ => {}
-                },
-
-                CurrentScreen::Exiting => match key.code {
-                    KeyCode::Char('y') => {
-                        return Ok(true);
-                    }
-                    KeyCode::Char('n') | KeyCode::Char('q') => {
-                        return Ok(false);
-                    }
-                    _ => {}
-                },
-
-                CurrentScreen::NewDocument if key.kind == KeyEventKind::Press => match key.code {
-                    KeyCode::Enter => {
-                        if let Some(field) = &app.current_new_bookmark_field {
-                            use CurrentNewBookmarkField::*;
-                            match field {
-                                Cancel => {
-                                    app.current_screen = CurrentScreen::Main;
-                                    app.current_new_bookmark_field = None;
-                                }
-                                Save => {
-                                    app.save_bookmark();
-                                    app.current_screen = CurrentScreen::Main;
-                                    app.current_new_bookmark_field = None;
-                                }
-
-                                DownloadCopy => {
-                                    app.bookmark_input.download_copy =
-                                        !app.bookmark_input.download_copy;
-                                }
-
-                                _ => {}
-                            }
-                        }
-                    }
-
-                    KeyCode::Backspace => {
-                        use CurrentNewBookmarkField::*;
-                        if let Some(field) = &app.current_new_bookmark_field {
-                            match field {
-                                Name => {
-                                    app.bookmark_input.name.pop();
-                                }
-                                Url => {
-                                    app.bookmark_input.url.pop();
-                                }
-                                Author => {
-                                    app.bookmark_input.author.pop();
-                                }
-                                Title => {
-                                    app.bookmark_input.title.pop();
-                                }
-                                DateYear => {
-                                    app.bookmark_input.date_year.pop();
-                                }
-                                DateMonth => {
-                                    app.bookmark_input.date_month.pop();
-                                }
-                                DateDay => {
-                                    app.bookmark_input.date_day.pop();
-                                }
-                                DateAccessedYear => {
-                                    app.bookmark_input.date_accessed_year.pop();
-                                }
-                                DateAccessedMonth => {
-                                    app.bookmark_input.date_accessed_month.pop();
-                                }
-                                DateAccessedDay => {
-                                    app.bookmark_input.date_accessed_day.pop();
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-
-                    KeyCode::Esc => {
-                        app.current_screen = CurrentScreen::Main;
-                        app.current_new_bookmark_field = None;
-                    }
-
-                    KeyCode::Tab => {
-                        if let Some(field) = &app.current_new_bookmark_field {
-                            app.current_new_bookmark_field = Some(field.next_field());
-                        }
-                    }
-                    KeyCode::BackTab => {
-                        if let Some(field) = &app.current_new_bookmark_field {
-                            app.current_new_bookmark_field = Some(field.prev_field());
-                        }
-                    }
-
-                    KeyCode::Down => {
-                        if let Some(field) = &app.current_new_bookmark_field {
-                            app.current_new_bookmark_field = Some(field.change_field_down());
-                        }
-                    }
-                    KeyCode::Up => {
-                        if let Some(field) = &app.current_new_bookmark_field {
-                            app.current_new_bookmark_field = Some(field.change_field_up());
-                        }
-                    }
-                    KeyCode::Right => {
-                        if let Some(field) = &app.current_new_bookmark_field {
-                            app.current_new_bookmark_field = Some(field.change_field_right());
-                        }
-                    }
-                    KeyCode::Left => {
-                        if let Some(field) = &app.current_new_bookmark_field {
-                            app.current_new_bookmark_field = Some(field.change_field_left());
-                        }
-                    }
-
-                    KeyCode::Char('a') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        if let Some(field) = &app.current_new_bookmark_field {
-                            use CurrentNewBookmarkField::*;
-                            match field {
-                                DateYear => {
-                                    if let Ok(n) = app.bookmark_input.date_year.parse::<i32>() {
-                                        app.bookmark_input.date_year =
-                                            (n.saturating_add(1)).to_string();
-                                    }
-                                }
-                                DateMonth => {
-                                    if let Ok(n) = app.bookmark_input.date_month.parse::<i32>() {
-                                        app.bookmark_input.date_month =
-                                            (n.saturating_add(1)).to_string();
-                                    }
-                                }
-                                DateDay => {
-                                    if let Ok(n) = app.bookmark_input.date_day.parse::<i32>() {
-                                        app.bookmark_input.date_day =
-                                            (n.saturating_add(1)).to_string();
-                                    }
-                                }
-                                DateAccessedYear => {
-                                    if let Ok(n) =
-                                        app.bookmark_input.date_accessed_year.parse::<i32>()
-                                    {
-                                        app.bookmark_input.date_accessed_year =
-                                            (n.saturating_add(1)).to_string();
-                                    }
-                                }
-                                DateAccessedMonth => {
-                                    if let Ok(n) =
-                                        app.bookmark_input.date_accessed_month.parse::<i32>()
-                                    {
-                                        app.bookmark_input.date_accessed_month =
-                                            (n.saturating_add(1)).to_string();
-                                    }
-                                }
-                                DateAccessedDay => {
-                                    if let Ok(n) =
-                                        app.bookmark_input.date_accessed_day.parse::<i32>()
-                                    {
-                                        app.bookmark_input.date_accessed_day =
-                                            (n.saturating_add(1)).to_string();
-                                    }
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-
-                    KeyCode::Char('x') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        if let Some(field) = &app.current_new_bookmark_field {
-                            use CurrentNewBookmarkField::*;
-                            match field {
-                                DateYear => {
-                                    if let Ok(n) = app.bookmark_input.date_year.parse::<i32>() {
-                                        app.bookmark_input.date_year =
-                                            (n.saturating_sub(1)).to_string();
-                                    }
-                                }
-                                DateMonth => {
-                                    if let Ok(n) = app.bookmark_input.date_month.parse::<i32>() {
-                                        app.bookmark_input.date_month =
-                                            (n.saturating_sub(1)).to_string();
-                                    }
-                                }
-                                DateDay => {
-                                    if let Ok(n) = app.bookmark_input.date_day.parse::<i32>() {
-                                        app.bookmark_input.date_day =
-                                            (n.saturating_sub(1)).to_string();
-                                    }
-                                }
-                                DateAccessedYear => {
-                                    if let Ok(n) =
-                                        app.bookmark_input.date_accessed_year.parse::<i32>()
-                                    {
-                                        app.bookmark_input.date_accessed_year =
-                                            (n.saturating_sub(1)).to_string();
-                                    }
-                                }
-                                DateAccessedMonth => {
-                                    if let Ok(n) =
-                                        app.bookmark_input.date_accessed_month.parse::<i32>()
-                                    {
-                                        app.bookmark_input.date_accessed_month =
-                                            (n.saturating_sub(1)).to_string();
-                                    }
-                                }
-                                DateAccessedDay => {
-                                    if let Ok(n) =
-                                        app.bookmark_input.date_accessed_day.parse::<i32>()
-                                    {
-                                        app.bookmark_input.date_accessed_day =
-                                            (n.saturating_sub(1)).to_string();
-                                    }
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-
-                    KeyCode::Char(value) => {
-                        if let Some(field) = &app.current_new_bookmark_field {
-                            use CurrentNewBookmarkField::*;
-                            match field {
-                                Name => {
-                                    app.bookmark_input.name.push(value);
-                                }
-                                Url => {
-                                    app.bookmark_input.url.push(value);
-                                }
-                                Author => {
-                                    app.bookmark_input.author.push(value);
-                                }
-                                Title => {
-                                    app.bookmark_input.title.push(value);
-                                }
-                                DateYear if value.is_ascii_digit() => {
-                                    app.bookmark_input.date_year.push(value);
-                                }
-                                DateMonth if value.is_ascii_digit() => {
-                                    app.bookmark_input.date_month.push(value);
-                                }
-                                DateDay if value.is_ascii_digit() => {
-                                    app.bookmark_input.date_day.push(value);
-                                }
-                                DateAccessedYear if value.is_ascii_digit() => {
-                                    app.bookmark_input.date_accessed_year.push(value);
-                                }
-                                DateAccessedMonth if value.is_ascii_digit() => {
-                                    app.bookmark_input.date_accessed_month.push(value);
-                                }
-                                DateAccessedDay if value.is_ascii_digit() => {
-                                    app.bookmark_input.date_accessed_day.push(value);
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-
-                    _ => {}
-                },
-
-                _ => {}
-            }
-        }
-    }
 }

@@ -6,7 +6,7 @@ use ratatui::{
     widgets::{Block, Borders, Clear, List, ListItem, Paragraph, Row, Table, Wrap},
 };
 
-use crate::app::{App, CurrentNewBookmarkField, CurrentScreen};
+use crate::tui::app::{App, CurrentNewBookmarkField, CurrentScreen};
 
 fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
     // Cut the given rectangle into three vertical pieces
@@ -73,30 +73,68 @@ pub fn ui(frame: &mut Frame, app: &mut App) {
         "Title",
         "Date",
         "Date Accessed",
-        "Download Copy",
+        "Download",
     ])
     .style(Style::new().bold())
     .bottom_margin(1);
 
     let mut rows = Vec::<Row>::new();
+    let mut y = 0;
     for bookmark in &app.bookmarks {
-        rows.push(Row::new([
-            bookmark.name.clone(),
-            bookmark.url.clone(),
-            bookmark.author.clone(),
-            bookmark.title.clone(),
-            format!(
-                "{}-{}-{}",
-                bookmark.date_year, bookmark.date_month, bookmark.date_day
-            ),
-            format!(
-                "{}-{}-{}",
-                bookmark.date_accessed_year,
-                bookmark.date_accessed_month,
-                bookmark.date_accessed_day
-            ),
-            format!("{}", bookmark.download_copy),
-        ]));
+        match app.current_screen {
+            CurrentScreen::Editing
+                if let Some(row) = app.bookmarks_table_state.selected()
+                    && row == y =>
+            {
+                rows.push(Row::new([
+                    app.bookmark_input.name.clone(),
+                    app.bookmark_input.url.clone(),
+                    app.bookmark_input.author.clone(),
+                    app.bookmark_input.title.clone(),
+                    format!(
+                        "{:Y<4}-{:M<2}-{:D<2}",
+                        app.bookmark_input.date_year.clone(),
+                        app.bookmark_input.date_month.clone(),
+                        app.bookmark_input.date_day.clone()
+                    ),
+                    format!(
+                        "{:Y<4}-{:M<2}-{:D<2}",
+                        app.bookmark_input.date_accessed_year.clone(),
+                        app.bookmark_input.date_accessed_month.clone(),
+                        app.bookmark_input.date_accessed_day.clone()
+                    ),
+                    format!("{}", app.bookmark_input.download_copy),
+                ]));
+            }
+            _ => {
+                rows.push(Row::new([
+                    bookmark.name.clone(),
+                    bookmark.url.clone(),
+                    if let Some(author) = &bookmark.author {
+                        author.clone()
+                    } else {
+                        "".to_string()
+                    },
+                    if let Some(title) = &bookmark.title {
+                        title.clone()
+                    } else {
+                        "".to_string()
+                    },
+                    if let Some(date) = &bookmark.date {
+                        date.clone()
+                    } else {
+                        "".to_string()
+                    },
+                    if let Some(date_accessed) = &bookmark.date_accessed {
+                        date_accessed.clone()
+                    } else {
+                        "".to_string()
+                    },
+                    format!("{}", bookmark.download_copy),
+                ]));
+            }
+        }
+        y += 1;
     }
 
     // let rows = [
@@ -111,15 +149,20 @@ pub fn ui(frame: &mut Frame, app: &mut App) {
     //     "",
     //     "135 kcal, 31g carbs, 6.4g protein",
     // ]);
-    let widths = [
-        Constraint::Percentage(15),
-        Constraint::Percentage(15),
-        Constraint::Percentage(15),
-        Constraint::Percentage(15),
-        Constraint::Percentage(15),
-        Constraint::Percentage(15),
-        Constraint::Percentage(10),
-    ];
+    // let widths = [
+    //     Constraint::Percentage(15),
+    //     Constraint::Percentage(15),
+    //     Constraint::Percentage(15),
+    //     Constraint::Percentage(15),
+    //     Constraint::Percentage(15),
+    //     Constraint::Percentage(15),
+    //     Constraint::Percentage(10),
+    // ];
+    let widths: Vec<Constraint> = app
+        .table_column_widths
+        .iter()
+        .map(|&w| Constraint::Length(w))
+        .collect();
     let table = Table::new(rows, widths)
         .header(header)
         .column_spacing(1)
@@ -141,6 +184,7 @@ pub fn ui(frame: &mut Frame, app: &mut App) {
                 Span::styled("Editing Mode", Style::default().fg(Color::Yellow))
             }
             CurrentScreen::Exiting => Span::styled("Exiting", Style::default().fg(Color::LightRed)),
+            CurrentScreen::Editing => Span::styled("Editing", Style::default().fg(Color::Blue)),
         }
         .to_owned(),
         // A white divider bar to separate the two sections
@@ -168,7 +212,7 @@ pub fn ui(frame: &mut Frame, app: &mut App) {
     let current_keys_hint = {
         match app.current_screen {
             CurrentScreen::Main => Span::styled(
-                "(q) to quit / (n) to make new bookmark",
+                "(q) to quit / (n) to make new bookmark / (ENTER) to edit",
                 Style::default().fg(Color::Red),
             ),
             CurrentScreen::NewDocument => Span::styled(
@@ -179,6 +223,9 @@ pub fn ui(frame: &mut Frame, app: &mut App) {
                 "(q) to quit / (e) to make new pair",
                 Style::default().fg(Color::Red),
             ),
+            CurrentScreen::Editing => {
+                Span::styled("(ENTER) to finish editing", Style::default().fg(Color::Red))
+            }
         }
     };
 
