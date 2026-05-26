@@ -212,7 +212,7 @@ pub fn ui(frame: &mut Frame, app: &mut App) {
     let current_keys_hint = {
         match app.current_screen {
             CurrentScreen::Main => Span::styled(
-                "(q) to quit / (n) to make new bookmark / (ENTER) to edit",
+                "(q) to quit / (n) to make new bookmark / (ENTER) to edit/ (o/O) to open",
                 Style::default().fg(Color::Red),
             ),
             CurrentScreen::NewDocument => Span::styled(

@@ -16,9 +16,12 @@ use ratatui::{
 
 use color_eyre::{Result, eyre::eyre};
 
-use crate::tui::{
-    app::{App, ColumnResizer, CurrentNewBookmarkField, CurrentScreen},
-    ui::ui,
+use crate::{
+    command_actions::download,
+    tui::{
+        app::{App, ColumnResizer, CurrentNewBookmarkField, CurrentScreen},
+        ui::ui,
+    },
 };
 
 pub fn run_tui() -> Result<()> {
@@ -121,6 +124,32 @@ where
                         KeyCode::Char('h') | KeyCode::Left => {
                             app.bookmarks_table_state.select_previous_column()
                         }
+
+                        // TODO: Implement downloading before this will work...
+                        KeyCode::Char('O')
+                            if let Some(row) = app.bookmarks_table_state.selected()
+                                && let Some(sel_bk) = app.bookmarks.get(row) =>
+                        {
+                            if let Some(dl_path) = sel_bk.download_path.clone() {
+                                if let Err(err) = open::that(dl_path) {
+                                    // TODO: Implement error popup saying that there was an error
+                                    // opening the URL.
+                                    todo!("Open URL failure popup: {}", err.to_string());
+                                }
+                            }
+                        }
+
+                        KeyCode::Char('o')
+                            if let Some(row) = app.bookmarks_table_state.selected()
+                                && let Some(sel_bk) = app.bookmarks.get(row) =>
+                        {
+                            if let Err(err) = open::that(sel_bk.url.clone()) {
+                                // TODO: Implement error popup saying that there was an error
+                                // opening the URL.
+                                todo!("Open URL failure popup: {}", err.to_string());
+                            }
+                        }
+
                         KeyCode::Enter
                             if let Some((row, column)) =
                                 app.bookmarks_table_state.selected_cell()
