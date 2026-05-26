@@ -75,6 +75,20 @@ fn run_app<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> io::Result<
 where
     io::Error: From<B::Error>,
 {
+    macro_rules! decr_str {
+        ($e:ident) => {
+            if let Ok(n) = app.bookmark_input.$e.parse::<i32>() {
+                app.bookmark_input.$e = (n.saturating_sub(1)).to_string();
+            }
+        };
+    }
+    macro_rules! incr_str {
+        ($e:ident) => {
+            if let Ok(n) = app.bookmark_input.$e.parse::<i32>() {
+                app.bookmark_input.$e = (n.saturating_add(1)).to_string();
+            }
+        };
+    }
     loop {
         terminal.draw(|frame| ui(frame, app))?;
 
@@ -233,47 +247,22 @@ where
                                 use CurrentNewBookmarkField::*;
                                 match field {
                                     DateYear => {
-                                        if let Ok(n) = app.bookmark_input.date_year.parse::<i32>() {
-                                            app.bookmark_input.date_year =
-                                                (n.saturating_add(1)).to_string();
-                                        }
+                                        incr_str!(date_year);
                                     }
                                     DateMonth => {
-                                        if let Ok(n) = app.bookmark_input.date_month.parse::<i32>()
-                                        {
-                                            app.bookmark_input.date_month =
-                                                (n.saturating_add(1)).to_string();
-                                        }
+                                        incr_str!(date_month);
                                     }
                                     DateDay => {
-                                        if let Ok(n) = app.bookmark_input.date_day.parse::<i32>() {
-                                            app.bookmark_input.date_day =
-                                                (n.saturating_add(1)).to_string();
-                                        }
+                                        incr_str!(date_day);
                                     }
                                     DateAccessedYear => {
-                                        if let Ok(n) =
-                                            app.bookmark_input.date_accessed_year.parse::<i32>()
-                                        {
-                                            app.bookmark_input.date_accessed_year =
-                                                (n.saturating_add(1)).to_string();
-                                        }
+                                        incr_str!(date_accessed_year);
                                     }
                                     DateAccessedMonth => {
-                                        if let Ok(n) =
-                                            app.bookmark_input.date_accessed_month.parse::<i32>()
-                                        {
-                                            app.bookmark_input.date_accessed_month =
-                                                (n.saturating_add(1)).to_string();
-                                        }
+                                        incr_str!(date_accessed_month);
                                     }
                                     DateAccessedDay => {
-                                        if let Ok(n) =
-                                            app.bookmark_input.date_accessed_day.parse::<i32>()
-                                        {
-                                            app.bookmark_input.date_accessed_day =
-                                                (n.saturating_add(1)).to_string();
-                                        }
+                                        incr_str!(date_accessed_day);
                                     }
                                     _ => {}
                                 }
@@ -285,47 +274,22 @@ where
                                 use CurrentNewBookmarkField::*;
                                 match field {
                                     DateYear => {
-                                        if let Ok(n) = app.bookmark_input.date_year.parse::<i32>() {
-                                            app.bookmark_input.date_year =
-                                                (n.saturating_sub(1)).to_string();
-                                        }
+                                        decr_str!(date_year);
                                     }
                                     DateMonth => {
-                                        if let Ok(n) = app.bookmark_input.date_month.parse::<i32>()
-                                        {
-                                            app.bookmark_input.date_month =
-                                                (n.saturating_sub(1)).to_string();
-                                        }
+                                        decr_str!(date_month);
                                     }
                                     DateDay => {
-                                        if let Ok(n) = app.bookmark_input.date_day.parse::<i32>() {
-                                            app.bookmark_input.date_day =
-                                                (n.saturating_sub(1)).to_string();
-                                        }
+                                        decr_str!(date_day);
                                     }
                                     DateAccessedYear => {
-                                        if let Ok(n) =
-                                            app.bookmark_input.date_accessed_year.parse::<i32>()
-                                        {
-                                            app.bookmark_input.date_accessed_year =
-                                                (n.saturating_sub(1)).to_string();
-                                        }
+                                        decr_str!(date_accessed_year);
                                     }
                                     DateAccessedMonth => {
-                                        if let Ok(n) =
-                                            app.bookmark_input.date_accessed_month.parse::<i32>()
-                                        {
-                                            app.bookmark_input.date_accessed_month =
-                                                (n.saturating_sub(1)).to_string();
-                                        }
+                                        decr_str!(date_accessed_month);
                                     }
                                     DateAccessedDay => {
-                                        if let Ok(n) =
-                                            app.bookmark_input.date_accessed_day.parse::<i32>()
-                                        {
-                                            app.bookmark_input.date_accessed_day =
-                                                (n.saturating_sub(1)).to_string();
-                                        }
+                                        decr_str!(date_accessed_day);
                                     }
                                     _ => {}
                                 }
