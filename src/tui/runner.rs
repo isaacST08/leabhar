@@ -121,10 +121,23 @@ where
                         KeyCode::Char('h') | KeyCode::Left => {
                             app.bookmarks_table_state.select_previous_column()
                         }
-                        KeyCode::Enter if let Some(row) = app.bookmarks_table_state.selected() => {
-                            app.current_screen = CurrentScreen::Editing;
-                            if let Some(sel_bk) = app.bookmarks.get(row) {
+                        KeyCode::Enter
+                            if let Some((row, column)) =
+                                app.bookmarks_table_state.selected_cell()
+                                && let Some(sel_bk) = app.bookmarks.get_mut(row) =>
+                        {
+                            // Column 6 is the true/false "download copy" field.
+                            if column == 6 {
+                                let mut new_bookmark = sel_bk.clone();
+                                new_bookmark.download_copy = !sel_bk.download_copy;
+                                _ = app
+                                    .bookmark_db
+                                    .update_bookmark(sel_bk.name.clone(), &mut new_bookmark)
+                                    .unwrap();
+                                *sel_bk = new_bookmark;
+                            } else {
                                 app.bookmark_input = sel_bk.to_bookmark_buf();
+                                app.current_screen = CurrentScreen::Editing;
                             }
                         }
                         _ => {}
