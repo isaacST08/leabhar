@@ -44,7 +44,7 @@
 
   ..relationship(
     (-2, 8),
-    "For",
+    "To",
     from: <entity_weak_credit>,
     to: <entity_person>,
     ratio: ("N", 1),
@@ -52,7 +52,7 @@
 
   ..relationship(
     (1, 4),
-    "Has",
+    "From",
     from: <entity_bookmark>,
     to: <entity_organization>,
     ratio: ("N", "0:1"),
@@ -60,7 +60,7 @@
 
   ..relationship(
     (0, 4),
-    "Has",
+    "At",
     from: <entity_bookmark>,
     to: <entity_weak_archive>,
     ratio: ("N", "0:1"),
@@ -68,7 +68,7 @@
 
   ..relationship(
     (-1, 4),
-    "Has",
+    "From",
     from: <entity_bookmark>,
     to: <entity_weak_publisher>,
     ratio: ("N", "0:1"),
